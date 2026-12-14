@@ -13,7 +13,13 @@ datasource db {
 enum PapelMembro {
   ADMIN
   INSTRUTOR
+  MESARIO
   ALUNO
+}
+
+enum TipoCodigo {
+  VERIFICAR_EMAIL
+  REDEFINIR_SENHA
 }
 
 enum StatusSolicitacao {
@@ -27,50 +33,68 @@ enum StatusSolicitacao {
 // ==========================================
 
 model Usuario {
-  id               Int                  @id @default(autoincrement())
+  id               Int      @id @default(autoincrement())
   nome             String
-  email            String               @unique
-  senha            String
-  role             String               @default("mesario") 
-  email_verificado Boolean              @default(false)
-  created_at       DateTime             @default(now())
+  email            String   @unique
+  senha            String? // null = conta que só entra com o Google
+  google_id        String?  @unique
+  sessao_versao    Int      @default(0) // aumenta para derrubar os tokens antigos
+  // Cargo global: só "admin" tem efeito. O resto das permissões vem de MembroDojo.papel
+  role             String   @default("aluno")
+  email_verificado Boolean  @default(false)
+  created_at       DateTime @default(now())
 
   // Relações com as novas tabelas
   dojos_criados         Dojo[]               @relation("DojosCriados")
   membros_dojo          MembroDojo[]
   vinculos_responsaveis VinculoResponsavel[]
+  atletas               Atleta[]
+  codigos               CodigoEmail[]
 
   @@map("usuarios")
 }
 
 model Atleta {
-  id                Int                  @id @default(autoincrement())
-  nome              String
-  data_nascimento   DateTime?
-  sexo              String?
-  peso              Float?
-  faixa             String?
-  created_at        DateTime             @default(now())
-  
-  pontuacoes_kata   PontuacaoKata[]
-  pontuacoes_kumite PontuacaoKumite[]
+  id              Int       @id @default(autoincrement())
+  nome            String
+  data_nascimento DateTime?
+  sexo            String?
+  peso            Float?
+  faixa           String?
+  email           String? // e-mail do aluno; liga a ficha à conta dele
+  dojo_id         Int?
+  usuario_id      Int?
+  created_at      DateTime  @default(now())
+
+  dojo    Dojo?    @relation(fields: [dojo_id], references: [id], onDelete: SetNull)
+  usuario Usuario? @relation(fields: [usuario_id], references: [id], onDelete: SetNull)
+
+  pontuacoes_kata       PontuacaoKata[]
+  pontuacoes_kumite     PontuacaoKumite[]
   vinculos_responsaveis VinculoResponsavel[]
 
+  @@index([dojo_id, nome])
+  @@index([usuario_id])
+  @@index([email])
   @@map("atletas")
 }
 
 model Evento {
-  id                Int                  @id @default(autoincrement())
-  nome              String
-  tipo              String?
-  data              DateTime
-  local             String?
-  observacoes       String?
-  created_at        DateTime             @default(now())
-  
+  id          Int      @id @default(autoincrement())
+  nome        String
+  tipo        String?
+  data        DateTime
+  local       String?
+  observacoes String?
+  dojo_id     Int? // null = evento geral, visível para todos
+  created_at  DateTime @default(now())
+
+  dojo Dojo? @relation(fields: [dojo_id], references: [id], onDelete: Cascade)
+
   pontuacoes_kata   PontuacaoKata[]
   pontuacoes_kumite PontuacaoKumite[]
 
+  @@index([dojo_id, data])
   @@map("eventos")
 }
 
@@ -88,8 +112,10 @@ model PontuacaoKata {
   created_at    DateTime @default(now())
 
   atleta Atleta  @relation(fields: [atleta_id], references: [id], onDelete: Cascade)
-  evento Evento? @relation(fields: [evento_id], references: [id], onDelete: Cascade)
+  evento Evento? @relation(fields: [evento_id], references: [id], onDelete: SetNull)
 
+  @@index([atleta_id, data])
+  @@index([evento_id])
   @@map("pontuacoes_kata")
 }
 
@@ -109,8 +135,10 @@ model PontuacaoKumite {
   created_at      DateTime @default(now())
 
   atleta Atleta  @relation(fields: [atleta_id], references: [id], onDelete: Cascade)
-  evento Evento? @relation(fields: [evento_id], references: [id], onDelete: Cascade)
+  evento Evento? @relation(fields: [evento_id], references: [id], onDelete: SetNull)
 
+  @@index([atleta_id, data])
+  @@index([evento_id])
   @@map("pontuacoes_kumite")
 }
 
@@ -119,14 +147,16 @@ model PontuacaoKumite {
 // ==========================================
 
 model Dojo {
-  id           Int          @id @default(autoincrement())
+  id           Int      @id @default(autoincrement())
   nome         String
   logo_url     String?
   criador_id   Int
-  data_criacao DateTime     @default(now())
+  data_criacao DateTime @default(now())
 
-  criador      Usuario      @relation("DojosCriados", fields: [criador_id], references: [id], onDelete: Cascade)
-  membros      MembroDojo[]
+  criador Usuario      @relation("DojosCriados", fields: [criador_id], references: [id], onDelete: Restrict)
+  membros MembroDojo[]
+  atletas Atleta[]
+  eventos Evento[]
 
   @@map("dojos")
 }
@@ -139,10 +169,11 @@ model MembroDojo {
   status           StatusSolicitacao @default(PENDENTE)
   data_solicitacao DateTime          @default(now())
 
-  dojo             Dojo              @relation(fields: [dojo_id], references: [id], onDelete: Cascade)
-  usuario          Usuario           @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
+  dojo    Dojo    @relation(fields: [dojo_id], references: [id], onDelete: Cascade)
+  usuario Usuario @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
 
   @@unique([dojo_id, usuario_id])
+  @@index([usuario_id, status])
   @@map("membros_dojo")
 }
 
@@ -153,9 +184,27 @@ model VinculoResponsavel {
   parentesco     String?
   data_vinculo   DateTime @default(now())
 
-  atleta         Atleta   @relation(fields: [atleta_id], references: [id], onDelete: Cascade)
-  responsavel    Usuario  @relation(fields: [responsavel_id], references: [id], onDelete: Cascade)
+  atleta      Atleta  @relation(fields: [atleta_id], references: [id], onDelete: Cascade)
+  responsavel Usuario @relation(fields: [responsavel_id], references: [id], onDelete: Cascade)
 
   @@unique([atleta_id, responsavel_id])
+  @@index([responsavel_id])
   @@map("vinculos_responsaveis")
+}
+
+// Códigos de 6 dígitos enviados por e-mail (confirmar conta / redefinir senha)
+model CodigoEmail {
+  id          Int        @id @default(autoincrement())
+  usuario_id  Int
+  tipo        TipoCodigo
+  codigo_hash String
+  tentativas  Int        @default(0)
+  expira_em   DateTime
+  usado_em    DateTime?
+  created_at  DateTime   @default(now())
+
+  usuario Usuario @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
+
+  @@index([usuario_id, tipo])
+  @@map("codigos_email")
 }

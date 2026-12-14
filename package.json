@@ -5,9 +5,11 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "build": "npx prisma generate && npx prisma db push",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    
+    "dev": "node --watch server.js",
+    "db:dev": "node scripts/dev-db.mjs",
+    "db:migrar": "node scripts/migrar.js",
+    "test": "node --test tests/api.test.js",
+    "vercel-build": "node scripts/migrar.js --vercel",
     "postinstall": "prisma generate"
   },
   "author": "",
@@ -20,10 +22,14 @@
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
     "express-rate-limit": "^8.4.1",
+    "google-auth-library": "^11.4.0",
     "jsonwebtoken": "^9.0.3",
-    "jwt-decode": "^4.0.0"
+    "nodemailer": "^10.6.7",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.4",
     "prisma": "^6.19.3"
   }
 }
