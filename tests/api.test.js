@@ -273,3 +273,39 @@ test('dados inválidos dão 400 com explicação, não 500', async () => {
   }
   assert.equal((await api('GET', '/atletas/abc', { token: u.token })).status, 400);
 });
+
+test('chamada, metas e tipo da avaliação respeitam o dojo', async () => {
+  const [a, b, aluno] = [await criarConta('prof-a'), await criarConta('prof-b'), await criarConta('treinando')];
+  const dojo = (await api('POST', '/dojos', { token: a.token, body: { nome: 'Dojo P' } })).body.dojo;
+  await api('POST', '/dojos', { token: b.token, body: { nome: 'Dojo Q' } });
+  const at = (await api('POST', '/atletas', { token: a.token, body: { nome: 'DUDA', email: aluno.email } })).body;
+  const deB = (await api('POST', '/atletas', { token: b.token, body: { nome: 'EVA' } })).body;
+
+  const chamada = (presente, extra = []) => ({ dojo_id: dojo.id, data: '2026-12-14', presencas: [{ atleta_id: at.id, presente }, ...extra] });
+  assert.equal((await api('PUT', '/presencas', { token: b.token, body: chamada(true) })).status, 403);
+  assert.equal((await api('PUT', '/presencas', { token: aluno.token, body: chamada(true) })).status, 403);
+  assert.equal((await api('PUT', '/presencas', { token: a.token, body: chamada(true, [{ atleta_id: deB.id, presente: true }]) })).status, 400);
+  assert.equal((await api('PUT', '/presencas', { token: a.token, body: chamada(true) })).status, 200);
+  assert.equal((await api('PUT', '/presencas', { token: a.token, body: chamada(false) })).status, 200);
+  const lista = (await api('GET', `/presencas?dojo_id=${dojo.id}&data=2026-12-14`, { token: a.token })).body;
+  assert.deepEqual(lista.map((p) => [p.atleta_id, p.presente, p.data.slice(0, 10)]), [[at.id, false, '2026-12-14']]);
+  assert.equal((await api('GET', '/presencas', { token: aluno.token })).body.length, 1);
+  assert.equal((await api('GET', '/presencas', { token: b.token })).body.length, 0);
+
+  const meta = { atleta_id: at.id, indicador: 'media_kata', alvo: 8, prazo: '2027-06-01' };
+  assert.equal((await api('POST', '/metas', { token: aluno.token, body: meta })).status, 403);
+  assert.equal((await api('POST', '/metas', { token: b.token, body: meta })).status, 404);
+  assert.equal((await api('POST', '/metas', { token: a.token, body: { ...meta, alvo: 11 } })).status, 400);
+  const criada = await api('POST', '/metas', { token: a.token, body: meta });
+  assert.equal(criada.status, 201);
+  assert.equal((await api('GET', `/metas?atleta_id=${at.id}`, { token: aluno.token })).body.length, 1);
+  assert.equal((await api('DELETE', `/metas/${criada.body.id}`, { token: b.token })).status, 404);
+  assert.equal((await api('DELETE', `/metas/${criada.body.id}`, { token: a.token })).status, 200);
+
+  // sem evento vale o tipo do formulário; com evento, o tipo do evento
+  const evento = (await api('POST', '/eventos', { token: a.token, body: { nome: 'TORNEIO', tipo: 'competicao', data: '2026-12-14' } })).body;
+  const kata = (extra) => api('POST', '/pontuacoes/kata', { token: a.token, body: { atleta_id: at.id, data: '2026-12-14', nota_tecnica: 7, nota_atletica: 7, ...extra } });
+  assert.equal((await kata({ tipo_evento: 'competicao' })).body.tipo, 'competicao');
+  assert.equal((await kata({})).body.tipo, 'treino');
+  assert.equal((await kata({ tipo_evento: 'treino', evento_id: evento.id })).body.tipo, 'competicao');
+});

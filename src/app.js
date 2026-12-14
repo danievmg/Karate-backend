@@ -26,6 +26,8 @@ app.use('/api/atletas', require('./rotas/atletas'));
 app.use('/api/eventos', require('./rotas/eventos'));
 app.use('/api/pontuacoes', require('./rotas/pontuacoes'));
 app.use('/api/vinculos', require('./rotas/vinculos'));
+app.use('/api/presencas', require('./rotas/presencas'));
+app.use('/api/metas', require('./rotas/metas'));
 
 app.use((req) => { throw new HttpErro(404, `Rota não encontrada: ${req.method} ${req.path}`); });
 app.use(tratarErros);

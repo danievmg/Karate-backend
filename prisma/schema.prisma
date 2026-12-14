@@ -73,6 +73,9 @@ model Atleta {
   pontuacoes_kumite     PontuacaoKumite[]
   vinculos_responsaveis VinculoResponsavel[]
 
+  presencas Presenca[]
+  metas     Meta[]
+
   @@index([dojo_id, nome])
   @@index([usuario_id])
   @@index([email])
@@ -109,6 +112,7 @@ model PontuacaoKata {
   nota_final    Float    @default(0)
   resultado     String?
   observacoes   String?
+  tipo          String   @default("treino") // treino | competicao
   created_at    DateTime @default(now())
 
   atleta Atleta  @relation(fields: [atleta_id], references: [id], onDelete: Cascade)
@@ -132,6 +136,7 @@ model PontuacaoKumite {
   pontos_totais   Int      @default(0)
   resultado       String?
   observacoes     String?
+  tipo            String   @default("treino") // treino | competicao
   created_at      DateTime @default(now())
 
   atleta Atleta  @relation(fields: [atleta_id], references: [id], onDelete: Cascade)
@@ -207,4 +212,33 @@ model CodigoEmail {
 
   @@index([usuario_id, tipo])
   @@map("codigos_email")
+}
+
+// Chamada do treino: uma linha por aluno e dia
+model Presenca {
+  id        Int      @id @default(autoincrement())
+  atleta_id Int
+  data      DateTime @db.Date
+  presente  Boolean
+
+  atleta Atleta @relation(fields: [atleta_id], references: [id], onDelete: Cascade)
+
+  @@unique([atleta_id, data])
+  @@index([data])
+  @@map("presencas")
+}
+
+// Objetivo definido pelo mestre; o progresso é calculado a partir das notas
+model Meta {
+  id         Int      @id @default(autoincrement())
+  atleta_id  Int
+  indicador  String // media_kata | taxa_vitoria | media_pontos | frequencia
+  alvo       Float
+  prazo      DateTime @db.Date
+  created_at DateTime @default(now())
+
+  atleta Atleta @relation(fields: [atleta_id], references: [id], onDelete: Cascade)
+
+  @@index([atleta_id])
+  @@map("metas")
 }

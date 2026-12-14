@@ -15,15 +15,15 @@ const TIPOS = {
   kata: {
     modelo: prisma.pontuacaoKata,
     preparar: (body) => {
-      const d = v.kata.parse(body);
-      return { ...d, nota_final: Math.round((d.nota_tecnica + d.nota_atletica) * 50) / 100 };
+      const { tipo_evento: tipo, ...d } = v.kata.parse(body);
+      return { ...d, tipo, nota_final: Math.round((d.nota_tecnica + d.nota_atletica) * 50) / 100 };
     },
   },
   kumite: {
     modelo: prisma.pontuacaoKumite,
     preparar: (body) => {
-      const d = v.kumite.parse(body);
-      return { ...d, pontos_totais: d.ippon * 3 + d.waza_ari * 2 + d.yuko };
+      const { tipo_evento: tipo, ...d } = v.kumite.parse(body);
+      return { ...d, tipo, pontos_totais: d.ippon * 3 + d.waza_ari * 2 + d.yuko };
     },
   },
 };
@@ -32,10 +32,11 @@ async function conferir(u, dados) {
   const atleta = await buscarAtleta(u, dados.atleta_id);
   exigir(ehMesa(u, atleta.dojo_id), 'Você não pode lançar notas para este atleta.');
   if (!dados.evento_id) return;
-  const doDojo = await prisma.evento.count({
+  const evento = await prisma.evento.findFirst({
     where: { id: dados.evento_id, OR: [{ dojo_id: null }, { dojo_id: atleta.dojo_id }] },
   });
-  if (!doDojo) throw new HttpErro(400, 'Este evento não é do dojo do atleta.');
+  if (!evento) throw new HttpErro(400, 'Este evento não é do dojo do atleta.');
+  dados.tipo = evento.tipo === 'competicao' ? 'competicao' : 'treino'; // o tipo do evento manda
 }
 
 for (const [nome, { modelo, preparar }] of Object.entries(TIPOS)) {

@@ -17,10 +17,11 @@ const texto = (max) => opcional(z.string().trim().max(max));
 const contagem = z.any().default(null).transform((v) => limpar(v) ?? 0).pipe(z.coerce.number().int().min(0).max(999));
 const nota = z.any().default(null).transform((v) => limpar(v) ?? 0).pipe(z.coerce.number().min(0).max(10));
 
-const base = { atleta_id: id, evento_id: opcional(id), data, resultado: texto(30), observacoes: texto(2000) };
+const tipo_evento = z.any().transform((v) => (v === 'competicao' ? 'competicao' : 'treino'));
+const base = { tipo_evento: tipo_evento.default('treino'), atleta_id: id, evento_id: opcional(id), data, resultado: texto(30), observacoes: texto(2000) };
 
 module.exports = {
-  id, email, senha, nome,
+  id, email, senha, nome, data,
   login: z.object({ email, senha: z.string().min(1).max(200) }),
   cadastro: z.object({ nome, email, senha }),
   dojo: z.object({ nome, logo_url: opcional(z.url({ protocol: /^https?$/ }).max(500)) }),
@@ -50,5 +51,16 @@ module.exports = {
     yuko: contagem,
     pontos_sofridos: contagem,
   }),
+  chamada: z.object({
+    dojo_id: id,
+    data,
+    presencas: z.array(z.object({ atleta_id: id, presente: z.boolean() })).min(1).max(1000),
+  }),
+  meta: z.object({
+    atleta_id: id,
+    indicador: z.enum(['media_kata', 'taxa_vitoria', 'media_pontos', 'frequencia']),
+    alvo: z.coerce.number().positive().max(100),
+    prazo: data,
+  }).refine((m) => m.indicador !== 'media_kata' || m.alvo <= 10, { path: ['alvo'], message: 'A nota de kata vai até 10' }),
   vinculo: z.object({ atleta_id: id, responsavel_email: email, parentesco: texto(40) }),
 };
